@@ -1,0 +1,91 @@
+# Import necessary libraries
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report, confusion_matrix
+from imblearn.over_sampling import RandomOverSampler
+from sklearn.pipeline import Pipeline
+
+# 1. Create a synthetic, imbalanced dataset for demonstration.
+# This dataset simulates a subscription service where customer churn is a minority event.
+np.random.seed(42)
+num_loyal = 10000
+num_churned = 500
+
+# Features for loyal customers
+loyal_data = {
+    'tenure_months': np.random.normal(36, 12, num_loyal).clip(1, 100).astype(int),
+    'monthly_spend': np.random.normal(50, 15, num_loyal).clip(10, 150),
+    'customer_support_calls': np.random.poisson(0.5, num_loyal),
+    'last_login_days_ago': np.random.normal(5, 5, num_loyal).clip(1, 60).astype(int),
+    'is_churned': np.zeros(num_loyal)
+}
+
+# Features for churned customers (often have different characteristics)
+churned_data = {
+    'tenure_months': np.random.normal(10, 5, num_churned).clip(1, 60).astype(int),
+    'monthly_spend': np.random.normal(30, 10, num_churned).clip(5, 100),
+    'customer_support_calls': np.random.poisson(3, num_churned),
+    'last_login_days_ago': np.random.normal(45, 10, num_churned).clip(15, 90).astype(int),
+    'is_churned': np.ones(num_churned)
+}
+
+# Combine into a single DataFrame
+loyal_df = pd.DataFrame(loyal_data)
+churned_df = pd.DataFrame(churned_data)
+df = pd.concat([loyal_df, churned_df], ignore_index=True)
+
+# Shuffle the dataset to mix churned and loyal customers
+df = df.sample(frac=1, random_state=42).reset_index(drop=True)
+
+print("Dataset created with shape:", df.shape)
+print("Distribution of churned vs. loyal customers:")
+print(df['is_churned'].value_counts())
+
+# 2. Define features (X) and target (y)
+X = df.drop('is_churned', axis=1)
+y = df['is_churned']
+
+# 3. Split the data into training and testing sets.
+# We use stratify=y to ensure the test set has the same proportion of churned customers as the full dataset.
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42, stratify=y)
+print("\nTraining set shape:", X_train.shape)
+print("Testing set shape:", X_test.shape)
+
+# 4. Create a machine learning pipeline to handle imbalance and classification.
+# The RandomOverSampler is used to duplicate minority class examples to balance the dataset.
+# The RandomForestClassifier is a robust algorithm for this kind of problem.
+pipeline = Pipeline([
+    ('sampler', RandomOverSampler(random_state=42)),
+    ('classifier', RandomForestClassifier(random_state=42))
+])
+
+# 5. Train the pipeline on the training data.
+print("\nTraining the model...")
+pipeline.fit(X_train, y_train)
+print("Training complete!")
+
+# 6. Make predictions on the test set.
+y_pred = pipeline.predict(X_test)
+
+# 7. Evaluate the model's performance.
+print("\n--- Model Evaluation ---")
+print("Confusion Matrix:")
+print(confusion_matrix(y_test, y_pred))
+print("\nClassification Report:")
+print(classification_report(y_test, y_pred))
+
+# 8. Use the trained model to predict new customers.
+new_customer_data = pd.DataFrame({
+    'tenure_months': [3, 48],
+    'monthly_spend': [25.50, 75.00],
+    'customer_support_calls': [5, 0],
+    'last_login_days_ago': [50, 3]
+})
+
+predictions = pipeline.predict(new_customer_data)
+print("\n--- New Customer Predictions ---")
+for i, pred in enumerate(predictions):
+    customer_status = "Churned" if pred == 1 else "Loyal"
+    print(f"Customer {i+1}: {customer_status}")
